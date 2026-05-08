@@ -1,0 +1,297 @@
+# coding: utf-8
+"""
+data_visualization.py
+
+Advanced data visualization module using Seaborn and Matplotlib.
+Demonstrates distribution analysis, correlation heatmaps, and
+pairwise relationships using the Iris dataset.
+"""
+
+import seaborn as sns
+import matplotlib.pyplot as plt
+import matplotlib.gridspec as gridspec
+import numpy as np
+import pandas as pd
+from sklearn.datasets import load_iris
+
+
+# ─────────────────────────────────────────
+# CONFIGURATION
+# ─────────────────────────────────────────
+PALETTE = "husl"
+STYLE = "whitegrid"
+CONTEXT = "notebook"
+FONT_SCALE = 1.2
+RANDOM_SEED = 42
+
+
+# ─────────────────────────────────────────
+# 1 - Distribution Comparison Plot
+# ─────────────────────────────────────────
+def create_distribution_plot(n_samples: int = 1000, save_path: str = None) -> plt.Figure:
+    """
+    Creates a multi-distribution comparison using violin + strip plots.
+
+    Combines Kernel Density Estimation (KDE), box plot internals,
+    and individual data points across multiple categories.
+
+    Parameters
+    ----------
+    n_samples : int, default=1000
+        Number of samples to generate for each distribution.
+    save_path : str, optional
+        File path to save the figure (e.g., 'output/distribution.png').
+
+    Returns
+    -------
+    fig : matplotlib.figure.Figure
+    """
+    sns.set_style(STYLE)
+    sns.set_context(CONTEXT, font_scale=FONT_SCALE)
+
+    np.random.seed(RANDOM_SEED)
+
+    categories = ["A", "B", "C"]
+    distributions = {
+        "Normal": np.random.normal(0, 1, n_samples),
+        "Gamma": np.random.gamma(2, 2, n_samples),
+        "Exponential": np.random.exponential(2, n_samples),
+    }
+
+    data = []
+    for dist_name, values in distributions.items():
+        for category in categories:
+            offset = {"A": 0, "B": 1, "C": 2}
+            modified_values = values + offset[category]
+            data.extend([
+                {"Distribution": dist_name, "Category": category, "Value": val}
+                for val in modified_values
+            ])
+
+    df = pd.DataFrame(data)
+
+    fig, ax = plt.subplots(figsize=(12, 8))
+
+    sns.violinplot(
+        data=df, x="Category", y="Value", hue="Distribution",
+        split=True, inner="box", palette=PALETTE, cut=0, bw=0.2
+    )
+    sns.stripplot(
+        data=df, x="Category", y="Value", hue="Distribution",
+        size=3, alpha=0.1, palette=PALETTE, jitter=0.05, dodge=True
+    )
+
+    plt.title("Multi-Distribution Comparison Across Categories", fontsize=14, pad=20)
+    plt.xlabel("Category", fontsize=12)
+    plt.ylabel("Value", fontsize=12)
+
+    handles, labels = ax.get_legend_handles_labels()
+    unique_labels = dict(zip(labels[:3], handles[:3]))
+    ax.legend(
+        unique_labels.values(), unique_labels.keys(),
+        title="Distribution Type",
+        bbox_to_anchor=(1.15, 1),
+        loc="upper right"
+    )
+
+    plt.tight_layout()
+
+    if save_path:
+        plt.savefig(save_path, dpi=300, bbox_inches="tight")
+        print(f"Plot saved to: {save_path}")
+
+    return fig
+
+
+# ─────────────────────────────────────────
+# 2 - Correlation Heatmap
+# ─────────────────────────────────────────
+def create_correlation_heatmap(df: pd.DataFrame, save_path: str = None) -> plt.Figure:
+    """
+    Creates an annotated correlation heatmap for a numeric DataFrame.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Input DataFrame with numeric columns.
+    save_path : str, optional
+        File path to save the figure.
+
+    Returns
+    -------
+    fig : matplotlib.figure.Figure
+    """
+    sns.set_style(STYLE)
+    sns.set_context(CONTEXT, font_scale=FONT_SCALE)
+
+    corr = df.corr()
+    mask = np.triu(np.ones_like(corr, dtype=bool))
+
+    fig, ax = plt.subplots(figsize=(10, 8))
+
+    sns.heatmap(
+        corr,
+        mask=mask,
+        annot=True,
+        fmt=".2f",
+        cmap="coolwarm",
+        center=0,
+        square=True,
+        linewidths=0.5,
+        cbar_kws={"shrink": 0.8},
+        ax=ax
+    )
+
+    plt.title("Feature Correlation Heatmap", fontsize=14, pad=20)
+    plt.tight_layout()
+
+    if save_path:
+        plt.savefig(save_path, dpi=300, bbox_inches="tight")
+        print(f"Plot saved to: {save_path}")
+
+    return fig
+
+
+# ─────────────────────────────────────────
+# 3 - Pairwise Relationship Plot
+# ─────────────────────────────────────────
+def create_pairplot(df: pd.DataFrame, hue_col: str, save_path: str = None) -> sns.PairGrid:
+    """
+    Creates a pairwise relationship plot with KDE on the diagonal.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Input DataFrame.
+    hue_col : str
+        Column name to use for color grouping.
+    save_path : str, optional
+        File path to save the figure.
+
+    Returns
+    -------
+    grid : seaborn.PairGrid
+    """
+    sns.set_style(STYLE)
+    sns.set_context(CONTEXT, font_scale=1.0)
+
+    grid = sns.pairplot(
+        df,
+        hue=hue_col,
+        palette=PALETTE,
+        diag_kind="kde",
+        plot_kws={"alpha": 0.6, "s": 40},
+        diag_kws={"fill": True}
+    )
+
+    grid.figure.suptitle("Pairwise Feature Relationships", y=1.02, fontsize=14)
+
+    if save_path:
+        grid.figure.savefig(save_path, dpi=300, bbox_inches="tight")
+        print(f"Plot saved to: {save_path}")
+
+    return grid
+
+
+# ─────────────────────────────────────────
+# 4 - Summary Dashboard
+# ─────────────────────────────────────────
+def create_summary_dashboard(df: pd.DataFrame, hue_col: str, save_path: str = None) -> plt.Figure:
+    """
+    Creates a 2x2 dashboard combining boxplot, heatmap, countplot,
+    and KDE plot for a quick exploratory overview.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Input DataFrame.
+    hue_col : str
+        Column name for categorical grouping.
+    save_path : str, optional
+        File path to save the figure.
+
+    Returns
+    -------
+    fig : matplotlib.figure.Figure
+    """
+    sns.set_style(STYLE)
+    sns.set_context(CONTEXT, font_scale=1.1)
+
+    numeric_cols = df.select_dtypes(include=np.number).columns.tolist()
+
+    fig = plt.figure(figsize=(16, 12))
+    gs = gridspec.GridSpec(2, 2, figure=fig, hspace=0.4, wspace=0.3)
+
+    # Top-left: Boxplot
+    ax1 = fig.add_subplot(gs[0, 0])
+    df_melted = df[numeric_cols + [hue_col]].melt(id_vars=hue_col, var_name="Feature", value_name="Value")
+    sns.boxplot(data=df_melted, x="Feature", y="Value", hue=hue_col, palette=PALETTE, ax=ax1)
+    ax1.set_title("Feature Distribution by Class", fontsize=12)
+    ax1.tick_params(axis="x", rotation=15)
+    ax1.legend(title=hue_col, fontsize=8)
+
+    # Top-right: Correlation Heatmap
+    ax2 = fig.add_subplot(gs[0, 1])
+    corr = df[numeric_cols].corr()
+    mask = np.triu(np.ones_like(corr, dtype=bool))
+    sns.heatmap(corr, mask=mask, annot=True, fmt=".2f", cmap="coolwarm",
+                center=0, square=True, linewidths=0.5, ax=ax2)
+    ax2.set_title("Correlation Heatmap", fontsize=12)
+
+    # Bottom-left: Class count
+    ax3 = fig.add_subplot(gs[1, 0])
+    sns.countplot(data=df, x=hue_col, palette=PALETTE, ax=ax3)
+    ax3.set_title("Class Distribution", fontsize=12)
+    ax3.set_xlabel(hue_col)
+    ax3.set_ylabel("Count")
+
+    # Bottom-right: KDE per feature
+    ax4 = fig.add_subplot(gs[1, 1])
+    for col in numeric_cols:
+        sns.kdeplot(data=df, x=col, fill=True, alpha=0.3, ax=ax4, label=col)
+    ax4.set_title("Feature Density (KDE)", fontsize=12)
+    ax4.legend(fontsize=8)
+
+    fig.suptitle("Exploratory Data Analysis — Summary Dashboard", fontsize=16, y=1.01)
+
+    if save_path:
+        fig.savefig(save_path, dpi=300, bbox_inches="tight")
+        print(f"Dashboard saved to: {save_path}")
+
+    return fig
+
+
+# ─────────────────────────────────────────
+# MAIN — Example usage with Iris dataset
+# ─────────────────────────────────────────
+if __name__ == "__main__":
+    # Load Iris dataset
+    iris = load_iris(as_frame=True)
+    df_iris = iris.frame
+    df_iris["target"] = df_iris["target"].map({
+        0: "Setosa", 1: "Versicolor", 2: "Virginica"
+    })
+    df_iris.columns = [col.replace(" (cm)", "").replace(" ", "_") for col in df_iris.columns]
+
+    print("Dataset shape:", df_iris.shape)
+    print(df_iris.head())
+
+    # 1 - Distribution comparison (synthetic data)
+    print("\nGenerating distribution plot...")
+    fig1 = create_distribution_plot(n_samples=500)
+    plt.show()
+
+    # 2 - Correlation heatmap
+    print("Generating correlation heatmap...")
+    fig2 = create_correlation_heatmap(df_iris.drop(columns=["target"]))
+    plt.show()
+
+    # 3 - Pairplot
+    print("Generating pairplot...")
+    grid = create_pairplot(df_iris, hue_col="target")
+    plt.show()
+
+    # 4 - Summary dashboard
+    print("Generating summary dashboard...")
+    fig4 = create_summary_dashboard(df_iris, hue_col="target")
+    plt.show()
